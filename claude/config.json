@@ -10,7 +10,9 @@
       "commit": "",
       "pr": "",
       "sessionUrl": false
-    }
+    },
+    "remoteControlAtStartup": true,
+    "inputNeededNotifEnabled": true
   },
   "hooks": {
     "PreToolUse": [
