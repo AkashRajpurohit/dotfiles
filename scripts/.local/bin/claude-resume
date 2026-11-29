@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""claude-resume — run Claude Code so a Herdr terminal brings the session back after a restart.
+
+Herdr (herdr-core) re-runs a program after the machine or its core restarts only if the program
+registered how to resume itself with an OSC 7577 report, signed with the OSC7577_TOKEN herdr gives
+every terminal. Claude Code does not, so this wrapper does it: a new session gets a known
+--session-id, and the wrapper registers `claude-resume --resume <id> <note>` with the folder and the
+seat (CLAUDE_CONFIG_DIR). The note tells Claude it was restored, so it checks how far its task got and
+carries on, or waits if it was waiting for you. The wrapper stays alive while Claude runs, because
+herdr ties the registration to the process that made it, and withdraws it when Claude exits on its
+own, so a session you closed never comes back.
+
+Outside Herdr (no OSC7577_TOKEN), for one-shot runs (-p) and for subcommands, it just runs claude.
+CLAUDE_REAL_BIN overrides the binary (default ~/.local/bin/claude).
+"""
+import base64, hashlib, os, signal, subprocess, sys, time, uuid
+
+REAL = os.environ.get("CLAUDE_REAL_BIN") or os.path.expanduser("~/.local/bin/claude")
+NOTE = (
+    "This session was restored after the machine restarted. If you were in the middle of a task, first "
+    "check how far it got (git status, running processes, your last tool results), then carry on. If "
+    "you were waiting for me, say so and wait. Never repeat a deploy, migration or push without first "
+    "checking whether it already happened."
+)
+SUBCOMMANDS = {"agents", "auth", "config", "doctor", "install", "mcp", "migrate-installer", "plugin",
+               "plugins", "remote-control", "setup-token", "update", "upgrade"}
+
+
+def enc(s: str) -> str:
+    return base64.b64encode(s.encode()).decode()
+
+
+def report(fields: str) -> None:
+    token = os.environ["OSC7577_TOKEN"]
+    body = f"pid={os.getpid()}:time={int(time.time())}:{fields}"
+    mac = hashlib.sha256(f"{body}:{token}".encode()).hexdigest()
+    try:
+        with open("/dev/tty", "w") as tty:
+            tty.write(f"\033]7577;{body}:mac={mac}\033\\")
+    except OSError:
+        pass
+
+
+def option(args, *names):
+    for i, a in enumerate(args):
+        if a in names and i + 1 < len(args) and not args[i + 1].startswith("-"):
+            return args[i + 1]
+        for n in names:
+            if n.startswith("--") and a.startswith(n + "="):
+                return a.split("=", 1)[1]
+    return None
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    plain = (
+        not os.environ.get("OSC7577_TOKEN")
+        or any(a in ("-p", "--print", "-h", "--help", "-v", "--version") for a in args)
+        or (args and args[0] in SUBCOMMANDS)
+        or any(a in ("-c", "--continue", "--fork-session") for a in args)
+    )
+    if plain:
+        os.execv(REAL, [REAL, *args])
+
+    session = option(args, "--resume", "-r") or option(args, "--session-id")
+    if not session:
+        if any(a in ("--resume", "-r") for a in args):  # the picker: no id to register
+            os.execv(REAL, [REAL, *args])
+        session = str(uuid.uuid4())
+        args = ["--session-id", session, *args]
+
+    me = os.path.realpath(sys.argv[0])
+    resume = ["env"] + ([f"CLAUDE_CONFIG_DIR={os.environ['CLAUDE_CONFIG_DIR']}"] if os.environ.get("CLAUDE_CONFIG_DIR") else []) + [me, "--resume", session, NOTE]
+    report("argv=" + ",".join(enc(a) for a in resume) + ":cwd=" + enc(os.getcwd()))
+
+    signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl-C belongs to Claude, which shares the terminal
+    child = subprocess.Popen([REAL, *args])
+    stopped = []  # a shutdown or a closed terminal: keep the registration so the session comes back
+
+    def forward(sig, _frame):
+        stopped.append(sig)
+        child.send_signal(sig)
+
+    signal.signal(signal.SIGTERM, forward)
+    signal.signal(signal.SIGHUP, forward)
+    code = child.wait()
+    if not stopped and code >= 0:
+        report("clear=1")  # Claude exited on its own: you closed it, so it should not come back
+    return code if code >= 0 else 128 - code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
