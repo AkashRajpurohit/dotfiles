@@ -110,6 +110,11 @@ def restore() -> int:
                 continue
             seat = f"CLAUDE_CONFIG_DIR={r['config_dir']} " if r.get("config_dir") else ""
             line = f"cd {json.dumps(r['cwd'])} && {seat}{me} --resume {r['session']} {json.dumps(NOTE)}"
+            for _ in range(30):  # the restored shell needs a moment to load its config before it reads input
+                if hc("read", r["terminal"], session=session).strip():
+                    break
+                time.sleep(1)
+            time.sleep(2)
             hc("send", r["terminal"], line, session=session)
             say(f"{r['session']}: resumed in {r['terminal']} ({r['cwd']})")
     return 0
