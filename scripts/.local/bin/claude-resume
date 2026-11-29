@@ -1,6 +1,17 @@
 #!/usr/bin/env python3
 """claude-resume — run Claude Code so a Herdr terminal brings the session back after a restart.
 
+In a Herdr terminal (HC_TERMINAL_ID is set) every new session gets a known --session-id and a record in
+~/.local/state/claude-resume/ (session, folder, seat, terminal), removed when Claude exits on its own.
+A power cut or reboot leaves the record behind, and `claude-resume --restore`, run at boot once
+herdr-core is up, types `claude-resume --resume <id> <note>` into the terminal herdr restored in its
+place. The note tells Claude it was restored, so it checks how far its task got and carries on, or
+waits if it was waiting for you.
+
+Herdr is also getting this natively (OSC 7577, unreleased as of herdr-core 0.1.22), described below;
+the wrapper already speaks it, so once the core hands out OSC7577_TOKEN herdr resumes the session
+itself and the record is only a fallback.
+
 Herdr (herdr-core) re-runs a program after the machine or its core restarts only if the program
 registered how to resume itself with an OSC 7577 report, signed with the OSC7577_TOKEN herdr gives
 every terminal. Claude Code does not, so this wrapper does it: a new session gets a known
@@ -10,10 +21,10 @@ carries on, or waits if it was waiting for you. The wrapper stays alive while Cl
 herdr ties the registration to the process that made it, and withdraws it when Claude exits on its
 own, so a session you closed never comes back.
 
-Outside Herdr (no OSC7577_TOKEN), for one-shot runs (-p) and for subcommands, it just runs claude.
+Outside Herdr (no HC_TERMINAL_ID), for one-shot runs (-p), --continue and subcommands, it just runs claude.
 CLAUDE_REAL_BIN overrides the binary (default ~/.local/bin/claude).
 """
-import base64, hashlib, os, signal, subprocess, sys, time, uuid
+import base64, glob, hashlib, json, os, signal, subprocess, sys, time, uuid
 
 REAL = os.environ.get("CLAUDE_REAL_BIN") or os.path.expanduser("~/.local/bin/claude")
 NOTE = (
@@ -22,6 +33,7 @@ NOTE = (
     "you were waiting for me, say so and wait. Never repeat a deploy, migration or push without first "
     "checking whether it already happened."
 )
+STATE = os.path.expanduser("~/.local/state/claude-resume")
 SUBCOMMANDS = {"agents", "auth", "config", "doctor", "install", "mcp", "migrate-installer", "plugin",
                "plugins", "remote-control", "setup-token", "update", "upgrade"}
 
@@ -31,7 +43,9 @@ def enc(s: str) -> str:
 
 
 def report(fields: str) -> None:
-    token = os.environ["OSC7577_TOKEN"]
+    token = os.environ.get("OSC7577_TOKEN")
+    if not token:
+        return
     body = f"pid={os.getpid()}:time={int(time.time())}:{fields}"
     mac = hashlib.sha256(f"{body}:{token}".encode()).hexdigest()
     try:
@@ -51,10 +65,62 @@ def option(args, *names):
     return None
 
 
+def hc(*args, session):
+    env = {**os.environ, "HC_SESSION": session}
+    out = subprocess.run(["hc", *args], capture_output=True, text=True, env=env, timeout=60)
+    return out.stdout
+
+
+def restore() -> int:
+    """At boot: put each session that was running when the machine went down back into its terminal."""
+    os.makedirs(STATE, exist_ok=True)
+    log = open(os.path.join(STATE, "restore.log"), "a")
+    say = lambda m: (log.write(f"{time.strftime('%F %T')} {m}\n"), log.flush(), print(m))
+    records = []
+    for path in sorted(glob.glob(os.path.join(STATE, "*.json"))):
+        try:
+            records.append((path, json.load(open(path))))
+        except (OSError, ValueError):
+            os.remove(path)
+    if not records:
+        return 0
+    me = os.path.realpath(sys.argv[0])
+    for session in sorted({r["hc_session"] for _, r in records}):
+        hc("server", "start", session=session)
+        terminals = {}
+        for _ in range(30):  # herdr brings kept terminals back with a shell, after a short backoff
+            try:
+                terminals = {t["address"]: t for t in json.loads(hc("ls", "--json", session=session) or "{}").get("terminals", [])}
+            except ValueError:
+                terminals = {}
+            wanted = [r["terminal"] for _, r in records if r["hc_session"] == session]
+            if all(terminals.get(a, {}).get("state") == "live" for a in wanted):
+                break
+            time.sleep(2)
+        for path, r in records:
+            if r["hc_session"] != session:
+                continue
+            t = terminals.get(r["terminal"])
+            os.remove(path)
+            if not t or t.get("state") != "live":
+                say(f"{r['session']}: terminal {r['terminal']} did not come back; resume it by hand with claude --resume {r['session']}")
+                continue
+            if t.get("agent") not in ("zsh", "bash", "sh", None):
+                say(f"{r['session']}: terminal {r['terminal']} is running {t.get('agent')}; left alone")
+                continue
+            seat = f"CLAUDE_CONFIG_DIR={r['config_dir']} " if r.get("config_dir") else ""
+            line = f"cd {json.dumps(r['cwd'])} && {seat}{me} --resume {r['session']} {json.dumps(NOTE)}"
+            hc("send", r["terminal"], line, session=session)
+            say(f"{r['session']}: resumed in {r['terminal']} ({r['cwd']})")
+    return 0
+
+
 def main() -> int:
     args = sys.argv[1:]
+    if args == ["--restore"]:
+        return restore()
     plain = (
-        not os.environ.get("OSC7577_TOKEN")
+        not os.environ.get("HC_TERMINAL_ID")
         or any(a in ("-p", "--print", "-h", "--help", "-v", "--version") for a in args)
         or (args and args[0] in SUBCOMMANDS)
         or any(a in ("-c", "--continue", "--fork-session") for a in args)
@@ -72,6 +138,12 @@ def main() -> int:
     me = os.path.realpath(sys.argv[0])
     resume = ["env"] + ([f"CLAUDE_CONFIG_DIR={os.environ['CLAUDE_CONFIG_DIR']}"] if os.environ.get("CLAUDE_CONFIG_DIR") else []) + [me, "--resume", session, NOTE]
     report("argv=" + ",".join(enc(a) for a in resume) + ":cwd=" + enc(os.getcwd()))
+    os.makedirs(STATE, exist_ok=True)
+    record = os.path.join(STATE, f"{session}.json")
+    with open(record, "w") as f:
+        json.dump({"session": session, "cwd": os.getcwd(), "config_dir": os.environ.get("CLAUDE_CONFIG_DIR", ""),
+                   "terminal": os.environ["HC_TERMINAL_ID"], "hc_session": os.environ.get("HC_SESSION") or "default",
+                   "started": int(time.time())}, f)
 
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl-C belongs to Claude, which shares the terminal
     child = subprocess.Popen([REAL, *args])
@@ -86,6 +158,10 @@ def main() -> int:
     code = child.wait()
     if not stopped and code >= 0:
         report("clear=1")  # Claude exited on its own: you closed it, so it should not come back
+        try:
+            os.remove(record)
+        except OSError:
+            pass
     return code if code >= 0 else 128 - code
 
 
