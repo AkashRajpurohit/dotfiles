@@ -31,22 +31,8 @@
     "claude-plugins-official": "anthropics/claude-plugins-official"
   },
   "plugins": [
-    "pyright-lsp@claude-plugins-official",
-    "rust-analyzer-lsp@claude-plugins-official",
     "context7@claude-plugins-official",
     "claude-md-management@claude-plugins-official",
     "session-report@claude-plugins-official"
-  ],
-  "language_servers": {
-    "pyright-lsp@claude-plugins-official": {
-      "binary": "pyright-langserver",
-      "macos": "brew install pyright",
-      "linux": "npm install -g pyright"
-    },
-    "rust-analyzer-lsp@claude-plugins-official": {
-      "binary": "rust-analyzer",
-      "macos": "brew install rust-analyzer",
-      "linux": "rustup component add rust-analyzer"
-    }
-  }
+  ]
 }
