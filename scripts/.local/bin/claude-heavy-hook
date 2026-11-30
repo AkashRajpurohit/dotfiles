@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """claude-heavy-hook: Claude Code PreToolUse hook for Bash, installed in every seat by claude-sync.
 
-Where HEAVY_LOCK is set (a shared dev box), it runs builds, test runs, tsc, image builds, cargo and
+On a shared dev box (HEAVY_LOCK set, or ~/.config/heavy/enabled present), it runs builds, test runs, tsc, image builds, cargo and
 Kamal through `heavy`, so only one runs at a time across every session. Elsewhere it does nothing.
 """
 import json
@@ -101,7 +101,7 @@ def heavy(words):
 
 
 def main():
-    if not os.environ.get("HEAVY_LOCK"):
+    if not (os.environ.get("HEAVY_LOCK") or os.path.exists(os.path.expanduser("~/.config/heavy/enabled"))):
         return
     data = json.load(sys.stdin)
     command = (data.get("tool_input") or {}).get("command", "")
