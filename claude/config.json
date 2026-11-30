@@ -24,6 +24,15 @@
             "command": "$HOME/.local/bin/claude-commit-guard"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/bin/claude-heavy-hook"
+          }
+        ]
       }
     ]
   },

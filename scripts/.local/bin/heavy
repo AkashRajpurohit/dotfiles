@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# heavy <command>: run a build or test run while holding one lock for the whole machine, so heavy
+# jobs queue instead of running together. The lock is HEAVY_LOCK; `heavy --status` says who holds it.
+set -u
+lock="${HEAVY_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/heavy.lock}"
+wait_max="${HEAVY_WAIT_MAX:-1800}"
+
+if [ "${1:-}" = "--status" ]; then
+  exec 9>>"$lock"
+  if flock -n 9; then echo "free"; else echo "held: $(cat "$lock.who" 2>/dev/null)"; fi
+  exit 0
+fi
+[ $# -gt 0 ] || { echo "usage: heavy <command> | heavy --status" >&2; exit 2; }
+
+exec 9>>"$lock"
+if ! flock -n 9; then
+  echo "heavy: waiting for another heavy job to finish: $(cat "$lock.who" 2>/dev/null)" >&2
+  start=$(date +%s)
+  if ! flock -w "$wait_max" 9; then
+    echo "heavy: gave up after ${wait_max}s; still running: $(cat "$lock.who" 2>/dev/null)" >&2
+    exit 75
+  fi
+  echo "heavy: waited $(( $(date +%s) - start ))s" >&2
+fi
+printf '%s in %s, since %s\n' "$*" "$PWD" "$(date +%H:%M)" >"$lock.who"
+"$@"

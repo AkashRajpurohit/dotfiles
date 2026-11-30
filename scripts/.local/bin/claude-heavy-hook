@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""claude-heavy-hook: Claude Code PreToolUse hook for Bash, installed in every seat by claude-sync.
+
+Where HEAVY_LOCK is set (a shared dev box), it runs builds, test runs, tsc, image builds, cargo and
+Kamal through `heavy`, so only one runs at a time across every session. Elsewhere it does nothing.
+"""
+import json
+import os
+import re
+import shlex
+import sys
+
+SEPARATORS = {"&&", "||", ";", "|", "&", "(", ")", ";;", "|&"}
+SCRIPT = re.compile(r"^(build|test|typecheck|check|tsc)(:.*)?$")
+PM_VALUE_FLAGS = {"--filter", "-F", "-C", "--dir", "--cwd", "--prefix", "-w", "--workspace"}
+
+
+def segments(command):
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    seg = []
+    try:
+        for tok in lexer:
+            if tok in SEPARATORS:
+                if seg:
+                    yield seg
+                seg = []
+            else:
+                seg.append(tok)
+    except ValueError:
+        return
+    if seg:
+        yield seg
+
+
+def unwrap(words):
+    while words:
+        w = words[0]
+        if re.match(r"^[A-Za-z_]\w*=", w) or w in ("env", "time", "exec", "command", "npx", "bunx", "nohup", "with-deploy-secrets"):
+            words = words[1:]
+        elif w == "timeout":
+            words = words[1:]
+            while words and words[0].startswith("-"):
+                words = words[1:]
+            words = words[1:]
+        elif w == "nice":
+            words = words[1:]
+            if words and words[0] == "-n":
+                words = words[2:]
+            elif words and words[0].startswith("-"):
+                words = words[1:]
+        elif w in ("pnpm", "npm", "yarn") and len(words) > 1 and words[1] in ("exec", "dlx"):
+            words = words[2:]
+        else:
+            break
+    return words
+
+
+def script_name(args):
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in PM_VALUE_FLAGS:
+            i += 2
+        elif a.startswith("-"):
+            i += 1
+        elif a == "run":
+            return args[i + 1] if i + 1 < len(args) else ""
+        else:
+            return a
+    return ""
+
+
+def heavy(words):
+    words = unwrap(words)
+    if not words:
+        return False
+    cmd, args = os.path.basename(words[0]), words[1:]
+    sub = args[0] if args else ""
+    if cmd in ("jest", "vitest"):
+        return True
+    if cmd == "tsc":
+        return not any(a in ("--version", "-v", "--help", "-h") for a in args)
+    if cmd == "cargo":
+        return sub in ("build", "test", "check", "clippy", "nextest", "run")
+    if cmd == "kamal":
+        return sub in ("deploy", "build", "redeploy")
+    if cmd == "playwright":
+        return sub == "test"
+    if cmd in ("nest", "next", "vite"):
+        return sub == "build"
+    if cmd == "turbo":
+        return any(a in ("build", "test", "typecheck") for a in args)
+    if cmd == "docker":
+        if sub == "build" or args[:2] == ["buildx", "build"]:
+            return True
+        return sub == "compose" and ("build" in args or "--build" in args)
+    if cmd in ("pnpm", "npm", "yarn", "bun"):
+        return bool(SCRIPT.match(script_name(args)))
+    return False
+
+
+def main():
+    if not os.environ.get("HEAVY_LOCK"):
+        return
+    data = json.load(sys.stdin)
+    command = (data.get("tool_input") or {}).get("command", "")
+    if not command or command.lstrip().startswith("heavy "):
+        return
+    if not any(heavy(s) for s in segments(command)):
+        return
+    wrapped = dict(data["tool_input"], command="heavy zsh -c " + shlex.quote(command))
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": wrapped}}))
+
+
+if __name__ == "__main__":
+    main()
