@@ -24,7 +24,7 @@ own, so a session you closed never comes back.
 Outside Herdr (no HC_TERMINAL_ID), for one-shot runs (-p), --continue and subcommands, it just runs claude.
 CLAUDE_REAL_BIN overrides the binary (default ~/.local/bin/claude).
 """
-import base64, glob, hashlib, json, os, signal, subprocess, sys, time, uuid
+import base64, glob, hashlib, json, os, shutil, signal, subprocess, sys, time, uuid
 
 REAL = os.environ.get("CLAUDE_REAL_BIN") or os.path.expanduser("~/.local/bin/claude")
 NOTE = (
@@ -53,6 +53,20 @@ def report(fields: str) -> None:
             tty.write(f"\033]7577;{body}:mac={mac}\033\\")
     except OSError:
         pass
+
+
+def scoped(cmd, session):
+    """With ~/.config/claude-resume/scope (systemd properties, one per line, such as MemoryMax=2G),
+    run the session in its own systemd scope, so a job that outgrows its budget is killed without
+    touching other sessions."""
+    conf = os.path.expanduser("~/.config/claude-resume/scope")
+    bus = os.path.join(os.environ.get("XDG_RUNTIME_DIR", ""), "bus")
+    if not (os.path.exists(conf) and os.path.exists(bus) and shutil.which("systemd-run")):
+        return cmd
+    props = [line.strip() for line in open(conf) if "=" in line and not line.startswith("#")]
+    unit = f"claude-{session[:8]}-{os.getpid()}"
+    return ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--unit", unit,
+            *[a for p in props for a in ("-p", p)], "--", *cmd]
 
 
 def option(args, *names):
@@ -151,7 +165,7 @@ def main() -> int:
                    "started": int(time.time())}, f)
 
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl-C belongs to Claude, which shares the terminal
-    child = subprocess.Popen([REAL, *args])
+    child = subprocess.Popen(scoped([REAL, *args], session))
     stopped = []  # a shutdown or a closed terminal: keep the registration so the session comes back
 
     def forward(sig, _frame):
