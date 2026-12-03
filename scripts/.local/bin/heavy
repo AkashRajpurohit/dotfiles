@@ -22,5 +22,6 @@ if ! flock -n 9; then
   fi
   echo "heavy: waited $(( $(date +%s) - start ))s" >&2
 fi
+echo 800 >/proc/self/oom_score_adj 2>/dev/null
 printf '%s in %s, since %s\n' "$*" "$PWD" "$(date +%H:%M)" >"$lock.who"
 "$@"
