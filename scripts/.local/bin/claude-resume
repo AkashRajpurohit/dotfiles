@@ -56,9 +56,6 @@ def report(fields: str) -> None:
 
 
 def scoped(cmd, session):
-    """With ~/.config/claude-resume/scope (systemd properties, one per line, such as MemoryMax=2G),
-    run the session in its own systemd scope, so a job that outgrows its budget is killed without
-    touching other sessions."""
     conf = os.path.expanduser("~/.config/claude-resume/scope")
     bus = os.path.join(os.environ.get("XDG_RUNTIME_DIR", ""), "bus")
     if not (os.path.exists(conf) and os.path.exists(bus) and shutil.which("systemd-run")):

@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # heavy <command>: run a build or test run while holding one lock for the whole machine, so heavy
 # jobs queue instead of running together. The lock is HEAVY_LOCK; `heavy --status` says who holds it.
-# With ~/.config/heavy/cpus, the job is pinned to that many cores, so tools that size themselves to
-# the machine (Jest, cargo, esbuild, make -j$(nproc)) start that many workers.
 set -u
 lock="${HEAVY_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/heavy.lock}"
 wait_max="${HEAVY_WAIT_MAX:-1800}"
