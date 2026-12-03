@@ -142,6 +142,9 @@ def main() -> int:
         or any(a in ("-c", "--continue", "--fork-session") for a in args)
     )
     if plain:
+        if os.environ.get("HC_TERMINAL_ID") and any(a in ("-c", "--continue", "--fork-session") for a in args):
+            cmd = scoped([REAL, *args], "continue")
+            os.execvp(cmd[0], cmd)
         os.execv(REAL, [REAL, *args])
 
     session = option(args, "--resume", "-r") or option(args, "--session-id")
