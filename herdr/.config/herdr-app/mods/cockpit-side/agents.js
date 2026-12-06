@@ -207,6 +207,7 @@ export class AgentList {
       .when(ctx !== null, el => el.child(div().flex_none().text_color(ctx >= 80 ? t.ansi1 : ctx >= 60 ? t.ansi3 : t.dim).child(`${ctx}%`)))
  : null;
     const said = info.report?.msg ?? info.status?.msg ?? null;
+    const cold = (a.status === "idle" || a.status === "done") && a.since && now - a.since > 3600000;
     const name = h_flex().flex_1().min_w(0).items_center().gap(5)
         .child(div().min_w(0).max_w(full && detail ? 112 : 200).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
         .when(full && Boolean(detail), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${detail}`)));
@@ -240,6 +241,9 @@ export class AgentList {
             this.togglePin(a, cx);
           })
           .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
+      .when(Boolean(cold), el => el.child(div().id(`cold-${a.address}`).flex_none().text_size(11).text_color(t.ansi6)
+        .tooltip("Idle over an hour: the prompt cache has likely expired, so the next message re-reads the whole context. /compact or /clear first if it's large.")
+        .child("❄")))
       .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)))
       .child(mark(t, a.status, byPriority && !a.pinned));
   }

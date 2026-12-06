@@ -1,6 +1,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, window } from "herdr";
+import { exec, notify, window } from "herdr";
+import { systemNotify } from "./asks.js";
 
 const EVERY = 180000;
 const NAMES = { "team-1": "Team 1", "team-2": "Team 2", team: "Team", team2: "Team 2", personal: "Personal", codex: "Codex" };
@@ -52,6 +53,7 @@ export class Usage {
       try {
         const r = await exec("ccu", ["--json"], { on: this.on, timeout: 60000 });
         const parsed = JSON.parse(r.stdout);
+        this.alert(parsed);
         this.data = parsed;
         this.error = null;
         this.at = Date.now();
@@ -61,6 +63,26 @@ export class Usage {
       this.loading = false;
       cx.notify();
     });
+  }
+
+  alert(next) {
+    const steps = [80, 95, 100];
+    this.warned = this.warned ?? new Map();
+    for (const [name, rows] of Object.entries(next ?? {})) {
+      if (!Array.isArray(rows) || name === "codex") continue;
+      for (const r of rows) {
+        if (r.window !== 18000 && r.label !== "Weekly") continue;
+        const key = `${name}:${r.label}:${r.reset?.slice(0, 13)}`;
+        const step = steps.filter(x => r.pct >= x).at(-1);
+        const before = this.warned.get(key);
+        this.warned.set(key, step ?? 0);
+        if (!step || before === undefined && !this.data || (before ?? 0) >= step) continue;
+        const title = `${NAMES[name] ?? name}: ${r.label} at ${Math.round(r.pct)}%`;
+        const body = `Resets in ${left(r.reset)}${r.pace ? ` · ${r.pace}` : ""}`;
+        notify({ title, body, level: step >= 95 ? "error" : "warning" });
+        if (!window()?.active) systemNotify(title, body);
+      }
+    }
   }
 
   meter(t, label, row) {
