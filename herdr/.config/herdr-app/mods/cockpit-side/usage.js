@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, notify, window } from "herdr";
-import { systemNotify } from "./asks.js";
+import { systemNotify } from "./alerts.js";
 
 const EVERY = 180000;
 const NAMES = { "team-1": "Team 1", "team-2": "Team 2", team: "Team", team2: "Team 2", personal: "Personal", codex: "Codex" };

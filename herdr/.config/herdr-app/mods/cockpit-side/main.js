@@ -5,7 +5,7 @@ import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { Usage } from "./usage.js";
-import { Asks } from "./asks.js";
+import { Alerts } from "./alerts.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 
 export default class SheetSide extends View {
@@ -19,7 +19,7 @@ export default class SheetSide extends View {
       this.scroll = ScrollHandle.new();
     } else if (this.part === "agents") {
       this.agents = new AgentList(cx, persist);
-      this.asks = new Asks(cx, persist);
+      this.alerts = new Alerts(persist);
     } else if (this.part === "usage") {
       this.usage = new Usage(cx, persist, options?.on);
     }
@@ -134,6 +134,7 @@ export default class SheetSide extends View {
   }
 
   agentList(t, narrow) {
+    this.alerts.watch();
     const grouped = groupedBySpace();
     const sort = this.button(t, "sheet-agent-sort", grouped ? "layers" : "clock",
       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
@@ -145,7 +146,6 @@ export default class SheetSide extends View {
         .child("Agents show up here once they report their status.")))
       .child(v_flex().id("sheet-agents").flex_1().min_h(0).px(narrow ? 0 : 8)
         .overflow_y_scrollbar().mode("hover")
-        .children(narrow ? [] : this.asks.cards(t))
         .children(this.agents.rows(t, narrow)))
       .when(narrow, el => el.child(h_flex().h(28).flex_none().items_center().justify_center()
         .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
