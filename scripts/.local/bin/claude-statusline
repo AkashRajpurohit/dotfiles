@@ -11,7 +11,7 @@ list-price cost. Plan use turns yellow at 60% and red at 85%; ▲ means it is ah
 through its window. Everything comes from the JSON Claude Code passes on stdin, plus one quick git
 call, so it costs nothing to refresh. On a narrow terminal (a phone) the extras drop off first.
 """
-import json, os, socket, subprocess, sys, time
+import json, os, shutil, socket, subprocess, sys, time
 
 RESET, DIM, BOLD = "\033[0m", "\033[2m", "\033[1m"
 RED, GREEN, YELLOW, BLUE, MAGENTA, CYAN = (f"\033[{c}m" for c in (31, 32, 33, 34, 35, 36))
@@ -62,6 +62,29 @@ def fit(parts, width):
     return f" {DIM}·{RESET} ".join(p[2] for p in parts)
 
 
+def report(labels):
+    term = os.environ.get("HC_TERMINAL_ID")
+    hc = shutil.which("hc") or os.path.expanduser("~/.local/bin/hc")
+    if not term or not os.access(hc, os.X_OK):
+        return
+    state = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or os.path.expanduser("~/.cache"), "claude-labels", term)
+    line = json.dumps(labels, sort_keys=True)
+    try:
+        with open(state) as f:
+            if f.read() == line:
+                return
+    except OSError:
+        pass
+    try:
+        os.makedirs(os.path.dirname(state), exist_ok=True)
+        with open(state, "w") as f:
+            f.write(line)
+        subprocess.Popen([hc, "label", term, *(f"{k}={v}" for k, v in labels.items())],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
 def main():
     try:
         d = json.load(sys.stdin)
@@ -107,6 +130,10 @@ def main():
     if (d.get("vim") or {}).get("mode"):
         mode = d["vim"]["mode"]
         line2.append((1, mode, f"{DIM}{mode}{RESET}"))
+
+    report({"claude.seat": seat, "claude.model": f"{model} {effort}".strip(),
+            "claude.ctx": f"{ctx:.0f}" if ctx is not None else "",
+            "claude.cost": f"{cost:.2f}" if cost else ""})
 
     print(fit(line1, width))
     if line2:

@@ -1,2 +1,4 @@
 scripts/.local/bin/rust-analyzer
 getnf/
+herdr/.config/herdr-app/mods/*/gpui-kit.d.ts
+__pycache__/
