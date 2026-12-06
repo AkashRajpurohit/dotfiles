@@ -205,7 +205,7 @@ export class AgentList {
       .when(Boolean(seat), el => el.child(div().flex_none().text_color(t.ansi5).child(seat)))
       .child(div().min_w(0).truncate().child(model.replace(/^Claude /, "")))
       .when(ctx !== null, el => el.child(div().flex_none().text_color(ctx >= 80 ? t.ansi1 : ctx >= 60 ? t.ansi3 : t.dim).child(`${ctx}%`)))
-      .when(Boolean(labels["claude.cost"]), el => el.child(div().flex_none().child(`$${labels["claude.cost"]}`))) : null;
+ : null;
     const said = info.report?.msg ?? info.status?.msg ?? null;
     const name = h_flex().flex_1().min_w(0).items_center().gap(5)
         .child(div().min_w(0).max_w(full && detail ? 112 : 200).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
@@ -213,7 +213,7 @@ export class AgentList {
     return h_flex().id(`agent-${a.address}`).h(meta ? 44 : 30).px(8).gap(7).rounded(7).flex_none().items_center()
       .when(a.focused, el => el.bg(t.selected))
       .hover(s => s.bg(t.hover)).cursor_pointer()
-      .tooltip([[a.space_name, detail, machine].filter(Boolean).join(" · "), said].filter(Boolean).join("\n"))
+      .tooltip([[a.space_name, detail, machine].filter(Boolean).join(" · "), labels["claude.cost"] ? `$${labels["claude.cost"]} this session` : null, said].filter(Boolean).join("\n"))
       .on_hover((over, cx) => {
         if (over) this.hovered = a.address;
         else if (this.hovered === a.address) this.hovered = null;
