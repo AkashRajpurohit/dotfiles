@@ -39,25 +39,41 @@ export class Usage {
     this.error = null;
     this.at = 0;
     this.loading = false;
+    this.started = 0;
+    this.tried = 0;
     if (!persist) return;
     this.load(cx);
-    cx.timer.every(EVERY, cx => { if (window()?.visible !== false) this.load(cx); });
-    cx.timer.every(30000, cx => cx.notify());
+    cx.timer.every(20000, cx => this.tick(cx));
+  }
+
+  tick(cx) {
+    const now = Date.now();
+    if (this.loading && now - this.started > 90000) this.loading = false;
+    const active = Boolean(window()?.active);
+    const woke = active && !this.wasActive;
+    this.wasActive = active;
+    const age = now - Math.max(this.at, this.tried);
+    if (!this.loading && window()?.visible !== false && (age >= EVERY || (woke && age >= 60000))) this.load(cx);
+    else cx.notify();
   }
 
   load(cx) {
     if (this.loading) return;
     this.loading = true;
+    this.started = this.tried = Date.now();
     cx.notify();
+    const run = this.started;
     cx.spawn(async cx => {
       try {
         const r = await exec("ccu", ["--json"], { on: this.on, timeout: 60000 });
+        if (run !== this.started) return;
         const parsed = JSON.parse(r.stdout);
         this.alert(parsed);
         this.data = parsed;
         this.error = null;
         this.at = Date.now();
       } catch (e) {
+        if (run !== this.started) return;
         this.error = String(e?.message ?? e).split("\n")[0];
       }
       this.loading = false;
