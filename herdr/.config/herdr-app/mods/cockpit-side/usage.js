@@ -1,7 +1,6 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, notify, window } from "herdr";
-import { systemNotify } from "./alerts.js";
 
 const EVERY = 180000;
 const NAMES = { "team-1": "Team 1", "team-2": "Team 2", team: "Team", team2: "Team 2", personal: "Personal", codex: "Codex" };
@@ -96,7 +95,6 @@ export class Usage {
         const title = `${NAMES[name] ?? name}: ${r.label} at ${Math.round(r.pct)}%`;
         const body = `Resets in ${left(r.reset)}${r.pace ? ` · ${r.pace}` : ""}`;
         notify({ title, body, level: step >= 95 ? "error" : "warning" });
-        if (!window()?.active) systemNotify(title, body);
       }
     }
   }

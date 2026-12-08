@@ -5,7 +5,6 @@ import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { Usage } from "./usage.js";
-import { Alerts } from "./alerts.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 
 export default class SheetSide extends View {
@@ -19,7 +18,6 @@ export default class SheetSide extends View {
       this.scroll = ScrollHandle.new();
     } else if (this.part === "agents") {
       this.agents = new AgentList(cx, persist);
-      this.alerts = new Alerts(persist);
     } else if (this.part === "usage") {
       this.usage = new Usage(cx, persist, options?.on);
     }
@@ -134,7 +132,6 @@ export default class SheetSide extends View {
   }
 
   agentList(t, narrow) {
-    this.alerts.watch();
     const grouped = groupedBySpace();
     const sort = this.button(t, "sheet-agent-sort", grouped ? "layers" : "clock",
       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
