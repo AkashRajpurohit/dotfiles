@@ -11,7 +11,8 @@ keys it lists are replaced as a whole; other keys are left alone. Hooks and plug
 plugins enabled, at user scope), never removed. MCP servers go into each seat's own .claude.json, which
 the Mac's team seats do not share, and into ~/.codex/config.toml. A listed server that is missing or
 differs is set; others are left alone. A remote server needs one sign-in per seat (/mcp) and in Codex
-(codex mcp login <name>, with --no-browser over SSH). In a server's entry, "~" is the home directory,
+(codex mcp login <name>, with --no-browser over SSH; codex mcp add starts that sign-in itself and is
+stopped after a minute, once the server is saved). In a server's entry, "~" is the home directory,
 "linux"/"darwin" override its fields on that system, "requires" names a file without which it is skipped
 (a key or an install that is per machine), and "skipSeats" names seat directories it is never set in
 (.claude, the personal seat).
@@ -62,7 +63,10 @@ def claude(seat, *args, tool="plugin"):
 
 
 def codex(*args):
-    return subprocess.run(["codex", "mcp", *args], capture_output=True, text=True, timeout=300)
+    try:
+        return subprocess.run(["codex", "mcp", *args], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(args, 0 if args[0] == "add" else 1, "", "timed out")
 
 
 def home(value):
@@ -176,6 +180,8 @@ def main():
             else:
                 args = ["add", name, *[f"--env={k}={v}" for k, v in spec["env"].items()], "--", spec["command"], *spec["args"]]
             r = codex(*args)
+            if spec["type"] == "http":
+                r.returncode = 0 if any(e["name"] == name for e in as_json(codex("list", "--json"))) else 1
             note = f" (run codex mcp login {name} to sign in)" if spec["type"] == "http" else ""
             print(f"codex: set MCP server {name}{note}" if r.returncode == 0 else f"codex: setting MCP server {name} failed: {(r.stderr or r.stdout).strip()[-200:]}")
     if CHECK and missing:
