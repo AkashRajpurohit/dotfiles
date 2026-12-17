@@ -46,11 +46,48 @@
   ],
   "mcpServers": {
     "executor": {
-      "type": "http",
       "url": "https://executor.internal.akashrajpurohit.com/mcp",
       "skipSeats": [
         ".claude"
       ]
+    },
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest"
+      ],
+      "linux": {
+        "args": [
+          "-y",
+          "@playwright/mcp@latest",
+          "--headless",
+          "--browser",
+          "chromium"
+        ]
+      }
+    },
+    "gsc": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@akashrajpurohit/gsc-mcp"
+      ],
+      "requires": "~/.config/gsc-mcp/key.json"
+    },
+    "nucleo-icons": {
+      "command": "node",
+      "args": [
+        "~/.nucleo/skills/mcp/dist/index.js"
+      ],
+      "env": {
+        "NUCLEO_SKILLS_ROOT": "~/.nucleo/skills"
+      },
+      "requires": "~/.nucleo/skills/mcp/dist/index.js"
+    },
+    "memorycrow": {
+      "url": "https://api.memorycrow.com/mcp",
+      "skipCodex": true
     }
   }
 }
