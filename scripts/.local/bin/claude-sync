@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """claude-sync — apply ~/dotfiles/claude/config.json to every Claude seat on this machine: set the
 settings it lists (the status line, no attribution or session link in commits and pull requests),
-add the hooks it lists (claude-commit-guard), and install and enable its plugins.
+add the hooks it lists (claude-commit-guard), install and enable its plugins, and add its MCP servers
+at user scope (Executor, which holds the remote MCP sign-ins, so a new seat signs in to it once).
 
 A seat is ~/.claude or a ~/.claude-<name> directory with a settings.json; seats whose settings and
 plugins are links to another seat's (the Mac's team seats share ~/.claude's) are done once. Settings
 keys it lists are replaced as a whole; other keys are left alone. Hooks and plugins are only added (and
-plugins enabled, at user scope), never removed.
+plugins enabled, at user scope), never removed. MCP servers go into each seat's own .claude.json, which
+the Mac's team seats do not share, and are only added: run /mcp in the seat once to sign in.
 
   claude-sync           apply what differs
   claude-sync --check   report only; exits 1 when something differs
@@ -32,12 +34,25 @@ def seats():
     return found
 
 
-def claude(seat, *args):
+def mcp_seats():
+    found, seen = [], set()
+    for d in [f"{HOME}/.claude", *sorted(glob.glob(f"{HOME}/.claude-*"))]:
+        if not os.path.isdir(d) or not os.path.exists(os.path.join(d, "settings.json")):
+            continue
+        state = f"{HOME}/.claude.json" if d == f"{HOME}/.claude" else os.path.join(d, ".claude.json")
+        if not os.path.exists(state) or os.path.realpath(state) in seen:
+            continue
+        seen.add(os.path.realpath(state))
+        found.append((d, state))
+    return found
+
+
+def claude(seat, *args, tool="plugin"):
     env = dict(os.environ)
     env.pop("CLAUDE_CONFIG_DIR", None)
     if seat != f"{HOME}/.claude":
         env["CLAUDE_CONFIG_DIR"] = seat
-    return subprocess.run(["claude", "plugin", *args], env=env, capture_output=True, text=True, timeout=300)
+    return subprocess.run(["claude", tool, *args], env=env, capture_output=True, text=True, timeout=300)
 
 
 def as_json(result):
@@ -90,6 +105,18 @@ def main():
                 continue
             r = claude(seat, action, pid, "--scope", "user")
             print(f"{label}: {action}ed {pid}" if r.returncode == 0 else f"{label}: {action} {pid} failed: {(r.stderr or r.stdout).strip()[-200:]}")
+    for seat, state in mcp_seats():
+        label = seat.replace(HOME, "~")
+        have = json.load(open(state)).get("mcpServers", {})
+        for name, server in want.get("mcpServers", {}).items():
+            if name in have:
+                continue
+            missing += 1
+            if CHECK:
+                print(f"{label}: MCP server {name} missing")
+                continue
+            r = claude(seat, "add", "--transport", server["type"], "--scope", "user", name, server["url"], tool="mcp")
+            print(f"{label}: added MCP server {name} (run /mcp there to sign in)" if r.returncode == 0 else f"{label}: adding MCP server {name} failed: {(r.stderr or r.stdout).strip()[-200:]}")
     if CHECK and missing:
         sys.exit(1)
 

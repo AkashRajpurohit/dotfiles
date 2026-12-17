@@ -43,5 +43,11 @@
     "context7@claude-plugins-official",
     "claude-md-management@claude-plugins-official",
     "session-report@claude-plugins-official"
-  ]
+  ],
+  "mcpServers": {
+    "executor": {
+      "type": "http",
+      "url": "https://executor.internal.akashrajpurohit.com/mcp"
+    }
+  }
 }
