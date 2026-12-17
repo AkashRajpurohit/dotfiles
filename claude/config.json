@@ -47,7 +47,10 @@
   "mcpServers": {
     "executor": {
       "type": "http",
-      "url": "https://executor.internal.akashrajpurohit.com/mcp"
+      "url": "https://executor.internal.akashrajpurohit.com/mcp",
+      "skipSeats": [
+        ".claude"
+      ]
     }
   }
 }
