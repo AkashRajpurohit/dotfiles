@@ -84,10 +84,6 @@
         "NUCLEO_SKILLS_ROOT": "~/.nucleo/skills"
       },
       "requires": "~/.nucleo/skills/mcp/dist/index.js"
-    },
-    "memorycrow": {
-      "url": "https://api.memorycrow.com/mcp",
-      "skipCodex": true
     }
   }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""claude-commit-guard — Claude Code PreToolUse hook for Bash, installed in every seat by claude-sync.
+"""claude-commit-guard — Claude Code PreToolUse hook for Bash, installed in every seat by agents-sync.
 
 Refuses a `git commit` whose message carries attribution (Co-Authored-By, Claude-Session, a claude.ai
 session link, "Generated with Claude Code"), that turns signing off, or whose subject breaks the
